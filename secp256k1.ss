@@ -22,9 +22,16 @@
 
 ;; USE WITH CAUTION.
 ;; Do not leak such data to the outside world. In the future, keep it even tighter locked.
-(def (import-secret-key/bytes b) (secp256k1-seckey (validate Bytes32 b)))
-(def (export-secret-key/bytes x) (secp256k1-seckey-data x))
-(def (import-secret-key/json j) (import-secret-key/bytes (<-json Bytes32 j)))
+(def (import-secret-key/bytes b)
+  (unless (and (u8vector? b) (= 32 (u8vector-length b))) (error "Invalid secp256k1 secret key"))
+  (def copy (u8vector-copy b))
+  (unless (verify-secp256k1-seckey copy) (error "Invalid secp256k1 secret key"))
+  (secp256k1-seckey copy))
+(def (export-secret-key/bytes x) (u8vector-copy (secp256k1-seckey-data x)))
+(def (import-secret-key/json j)
+  (unless (and (string? j) (= (string-length j) 64)) (error "Invalid secp256k1 secret key"))
+  (import-secret-key/bytes (with-catch (lambda (_) (error "Invalid secp256k1 secret key encoding"))
+                             (cut hex-decode j))))
 (def (export-secret-key/json x) (json<- Bytes32 (export-secret-key/bytes x)))
 
 (def secp256k1-p #xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F)

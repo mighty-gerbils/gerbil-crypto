@@ -34,8 +34,11 @@
   (with-blst-mutex blst-scalar-deserialize scalar b)
   (bls-seckey (bytes<-blst-scalar scalar)))
 
-(def (export-secret-key/bytes x) (bls-seckey-data x))
-(def (import-secret-key/json j) (import-secret-key/bytes (<-json Bytes32 j)))
+(def (export-secret-key/bytes x) (u8vector-copy (bls-seckey-data x)))
+(def (import-secret-key/json j)
+  (unless (and (string? j) (= (string-length j) 64)) (error "Invalid bls secret key"))
+  (import-secret-key/bytes (with-catch (lambda (_) (error "Invalid bls secret key encoding"))
+                             (cut hex-decode j))))
 (def (export-secret-key/json x) (json<- Bytes32 (export-secret-key/bytes x)))
 
 ;; Define mutex for thread safety

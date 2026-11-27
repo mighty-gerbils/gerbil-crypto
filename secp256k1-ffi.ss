@@ -33,6 +33,7 @@
   secp256k1-recover)
 
 (import
+  (only-in :std/crypto/random random-bytes)
   :std/ffi
   :std/assert
   :std/vector/u8vector
@@ -148,7 +149,10 @@ static int ffi_secp256k1_ec_seckey_tweak_add(const secp256k1_context* ctx, ___SC
 
 static int ffi_secp256k1_ec_pubkey_tweak_add(const secp256k1_context* ctx, secp256k1_pubkey *pubkey, ___SCMOBJ tweak)
 {
-  return secp256k1_ec_pubkey_tweak_add(ctx, pubkey, U8_DATA(tweak));
+  secp256k1_pubkey result = *pubkey;
+  int ok = secp256k1_ec_pubkey_tweak_add(ctx, &result, U8_DATA(tweak));
+  if (ok) *pubkey = result;
+  return ok;
 }
 
 static int ffi_secp256k1_ec_seckey_tweak_mul(const secp256k1_context* ctx, ___SCMOBJ seckey, ___SCMOBJ tweak)
@@ -158,7 +162,10 @@ static int ffi_secp256k1_ec_seckey_tweak_mul(const secp256k1_context* ctx, ___SC
 
 static int ffi_secp256k1_ec_pubkey_tweak_mul(const secp256k1_context* ctx, secp256k1_pubkey *pubkey, ___SCMOBJ tweak)
 {
-  return secp256k1_ec_pubkey_tweak_mul(ctx, pubkey, U8_DATA(tweak));
+  secp256k1_pubkey result = *pubkey;
+  int ok = secp256k1_ec_pubkey_tweak_mul(ctx, &result, U8_DATA(tweak));
+  if (ok) *pubkey = result;
+  return ok;
 }
 
 // NB: obj is supposed to be a u8vector of length 32
@@ -175,40 +182,63 @@ static int ffi_secp256k1_ec_pubkey_combine(const secp256k1_context* ctx, secp256
   if (size > 1024) { return 0; }
   for (count = 0; count < size; count++) {
         cpks[count] = ___CAST(secp256k1_pubkey*,___FIELD(FOREIGN,___VECTORREF(ins,___FIX(count)),___FOREIGN_PTR));
+    if (cpks[count] == NULL) return 0;
   }
   return secp256k1_ec_pubkey_combine(ctx, out, cpks, size);
 }
 
-static int ffi_secp256k1_ecdsa_recoverable_signature_parse_compact
-  (secp256k1_context* ctx, ___SCMOBJ ersig65, ___SCMOBJ input64, int recid)
+/* Scheme represents a recoverable signature as compact r,s followed by recid. */
+static int load_recoverable(const secp256k1_context *ctx,
+                            secp256k1_ecdsa_recoverable_signature *sig, ___SCMOBJ bytes)
 {
-  return secp256k1_ecdsa_recoverable_signature_parse_compact(ctx, (secp256k1_ecdsa_recoverable_signature*)U8_DATA(ersig65), U8_DATA(input64), recid);
+  int recid = U8_DATA(bytes)[64];
+  return recid <= 3 && secp256k1_ecdsa_recoverable_signature_parse_compact(
+      ctx, sig, U8_DATA(bytes), recid);
+}
+
+static int ffi_secp256k1_ecdsa_recoverable_signature_parse_compact
+  (const secp256k1_context *ctx, ___SCMOBJ out, ___SCMOBJ compact, int recid)
+{
+  secp256k1_ecdsa_recoverable_signature sig;
+  if (!secp256k1_ecdsa_recoverable_signature_parse_compact(ctx, &sig, U8_DATA(compact), recid)) return 0;
+  memcpy(U8_DATA(out), U8_DATA(compact), 64);
+  U8_DATA(out)[64] = recid;
+  return 1;
 }
 
 static int ffi_secp256k1_ecdsa_recoverable_signature_convert
-  (secp256k1_context* ctx, secp256k1_ecdsa_signature* sig, ___SCMOBJ ersig65)
+  (const secp256k1_context *ctx, secp256k1_ecdsa_signature *out, ___SCMOBJ bytes)
 {
-  return secp256k1_ecdsa_recoverable_signature_convert(ctx, sig, (secp256k1_ecdsa_recoverable_signature*)U8_DATA(ersig65));
+  secp256k1_ecdsa_recoverable_signature sig;
+  return load_recoverable(ctx, &sig, bytes) && secp256k1_ecdsa_recoverable_signature_convert(ctx, out, &sig);
 }
 
 static int ffi_secp256k1_ecdsa_recoverable_signature_serialize_compact
-  (secp256k1_context* ctx, ___SCMOBJ output64, ___SCMOBJ ersig65)
+  (const secp256k1_context *ctx, ___SCMOBJ out, ___SCMOBJ bytes)
 {
-  int recid = 0;
-  int ret = secp256k1_ecdsa_recoverable_signature_serialize_compact(ctx, U8_DATA(output64), &recid, (secp256k1_ecdsa_recoverable_signature*)U8_DATA(ersig65));
-  return (recid << 1) | (ret & 1); // |
+  secp256k1_ecdsa_recoverable_signature sig;
+  if (!load_recoverable(ctx, &sig, bytes)) return 0;
+  int recid;
+  if (!secp256k1_ecdsa_recoverable_signature_serialize_compact(ctx, U8_DATA(out), &recid, &sig)) return 0;
+  return (recid << 1) | 1;
 }
 
 static int ffi_secp256k1_ecdsa_sign_recoverable
-  (const secp256k1_context* ctx, ___SCMOBJ signature, ___SCMOBJ msg32, ___SCMOBJ seckey)
+  (const secp256k1_context *ctx, ___SCMOBJ out, ___SCMOBJ msg32, ___SCMOBJ seckey)
 {
-  return secp256k1_ecdsa_sign_recoverable(ctx, (secp256k1_ecdsa_recoverable_signature*)U8_DATA(signature), U8_DATA(msg32), U8_DATA(seckey), NULL, NULL);
+  secp256k1_ecdsa_recoverable_signature sig;
+  int recid;
+  if (!secp256k1_ecdsa_sign_recoverable(ctx, &sig, U8_DATA(msg32), U8_DATA(seckey), NULL, NULL)
+      || !secp256k1_ecdsa_recoverable_signature_serialize_compact(ctx, U8_DATA(out), &recid, &sig)) return 0;
+  U8_DATA(out)[64] = recid;
+  return 1;
 }
 
 static int ffi_secp256k1_ecdsa_recover
-  (const secp256k1_context* ctx, secp256k1_pubkey *pubkey, ___SCMOBJ signature, ___SCMOBJ msg32)
+  (const secp256k1_context *ctx, secp256k1_pubkey *out, ___SCMOBJ bytes, ___SCMOBJ msg32)
 {
-  return secp256k1_ecdsa_recover(ctx, pubkey, (secp256k1_ecdsa_recoverable_signature*)U8_DATA(signature), U8_DATA(msg32));
+  secp256k1_ecdsa_recoverable_signature sig;
+  return load_recoverable(ctx, &sig, bytes) && secp256k1_ecdsa_recover(ctx, out, &sig, U8_DATA(msg32));
 }
 
 END-C
@@ -324,11 +354,11 @@ END-C
 
 
 
-;; Create context just once, because it's an expensive operation.
-;; This assumes single instantiation of this module in a single-threaded environment.
-;; NB: If and when we enable SMP support for Gambit, we need to handle the context better.
 (def secp256k1-ctx
-  (secp256k1-context-create (bitwise-ior SECP256K1_CONTEXT_VERIFY SECP256K1_CONTEXT_SIGN)))
+  (let (ctx (secp256k1-context-create (bitwise-ior SECP256K1_CONTEXT_VERIFY SECP256K1_CONTEXT_SIGN)))
+    (unless (and ctx (= 1 (secp256k1-context-randomize ctx (random-bytes 32))))
+      (error "Cannot initialize secp256k1 signing context"))
+    ctx))
 
 (def secp256k1-mutex (make-mutex 'secp256k1))
 
@@ -421,10 +451,21 @@ END-C
   (with-secp256k1-ctx/check secp256k1-ec-pubkey-create pubkey seckey)
   pubkey)
 
+(defrule (update-seckey! operation seckey arg ...)
+  (with-lock secp256k1-mutex
+    (lambda ()
+      (let (copy (u8vector-copy seckey))
+        (try
+         (let (status (operation secp256k1-ctx copy arg ...))
+           (unless (= status 1) (error "secp256k1 error" 'operation))
+           (subu8vector-move! copy 0 32 seckey 0)
+           0) ;; Match the result of with-secp256k1-ctx/check on success.
+         (finally (u8vector-fill! copy 0)))))))
+
 ;; <- Seckey
 (def (negate-secp256k1-seckey! seckey)
   (assert! (bytes32? seckey))
-  (with-secp256k1-ctx/check secp256k1-ec-seckey-negate seckey))
+  (update-seckey! secp256k1-ec-seckey-negate seckey))
 
 ;; <- Pubkey
 (def (negate-secp256k1-pubkey! pubkey)
@@ -433,7 +474,7 @@ END-C
 ;; <- Seckey Bytes32
 (def (secp256k1-seckey-tweak-add! seckey tweak32)
   (assert! (and (bytes32? seckey) (bytes32? tweak32)))
-  (with-secp256k1-ctx/check secp256k1-ec-seckey-tweak-add seckey tweak32))
+  (update-seckey! secp256k1-ec-seckey-tweak-add seckey tweak32))
 
 ;; <- Pubkey Bytes32
 (def (secp256k1-pubkey-tweak-add! pubkey tweak32)
@@ -443,7 +484,7 @@ END-C
 ;; <- Seckey Bytes32
 (def (secp256k1-seckey-tweak-mul! seckey tweak32)
   (assert! (and (bytes32? seckey) (bytes32? tweak32)))
-  (with-secp256k1-ctx/check secp256k1-ec-seckey-tweak-mul seckey tweak32))
+  (update-seckey! secp256k1-ec-seckey-tweak-mul seckey tweak32))
 
 ;; <- Pubkey Bytes32
 (def (secp256k1-pubkey-tweak-mul! pubkey tweak32)
@@ -456,17 +497,19 @@ END-C
   (with-secp256k1-ctx/check secp256k1-context-randomize seed32))
 
 ;; Pubkey <- (Vector Pubkey)
-(def (secp256k1-pubkey-combine pubkey-vector)
-  (assert! (and (vector? pubkey-vector) (<= 1 (vector-length pubkey-vector) 1024)
-                (andmap (lambda (key) (and (foreign? key) (equal? (foreign-tags key) '(secp256k1-pubkey*))))
-                        (vector->list pubkey-vector))))
+(def (secp256k1-pubkey-combine keys)
+  (assert! (and (vector? keys) (<= 1 (vector-length keys) 1024)))
+  (def pubkey-vector (vector-copy keys))
+  (assert! (andmap (lambda (key)
+                     (and (foreign? key) (equal? (foreign-tags key) '(secp256k1-pubkey*))))
+                   (vector->list pubkey-vector)))
   (def pubkey (new-secp256k1-pubkey))
   (with-secp256k1-ctx/check secp256k1-ec-pubkey-combine pubkey pubkey-vector)
   pubkey)
 
 ;; RSig <- Bytes64 UInt2
 (def (secp256k1-recoverable-signature<-bytes bytes recid)
-  (assert! (and (bytes64? bytes) (<= 0 recid 3)))
+  (assert! (and (bytes64? bytes) (fixnum? recid) (<= 0 recid 3)))
   (def ersig (make-u8vector 65))
   (with-secp256k1-ctx/check secp256k1-ecdsa-recoverable-signature-parse-compact ersig bytes recid)
   ersig)
@@ -475,7 +518,7 @@ END-C
 (def (convert-secp256k1-recoverable-signature rsig)
   (assert! (bytes65? rsig))
   (def sig (new-secp256k1-signature))
-  (with-secp256k1-ctx secp256k1-ecdsa-recoverable-signature-convert sig rsig)
+  (with-secp256k1-ctx/check secp256k1-ecdsa-recoverable-signature-convert sig rsig)
   sig)
 
 ;; Bytes64 UInt2 <- RSig

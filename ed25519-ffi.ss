@@ -153,11 +153,15 @@ END-C
 
 ;; : Sig <- Bytes Seckey
 (def (make-ed25519-signature msg seckey)
-  (unless (verify-ed25519-seckey seckey) (error "Invalid Ed25519 secret key"))
+  (unless (bytes64? seckey) (error "Invalid Ed25519 secret key"))
   (assert! (u8vector? msg))
-  (def sig (make-u8vector crypto_sign_ed25519_BYTES))
-  (crypto_sign_ed25519_detached sig msg seckey)
-  sig)
+  (def copy (u8vector-copy seckey))
+  (try
+   (let (sig (make-u8vector crypto_sign_ed25519_BYTES))
+     (unless (verify-ed25519-seckey copy) (error "Invalid Ed25519 secret key"))
+     (unless (zero? (crypto_sign_ed25519_detached sig msg copy)) (error "Ed25519 signing failed"))
+     sig)
+   (finally (u8vector-fill! copy 0))))
 
 ;; : Bool <- Seckey
 (def (verify-ed25519-seckey seckey)

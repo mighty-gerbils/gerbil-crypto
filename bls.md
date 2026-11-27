@@ -20,3 +20,7 @@
 Secret keys are 32-byte big-endian scalars. Public keys use compressed G1 (48 bytes) and signatures use compressed G2 (96 bytes). Messages are bytevectors of arbitrary length. The implementation uses the proof-of-possession ciphersuite.
 
 For a common message, aggregate the signatures and the corresponding public keys separately. The caller must establish possession of each private key before trusting a fast aggregate verification. For separate messages, `batch-verify-signatures` verifies each corresponding triple in three equally sized, nonempty vectors.
+
+The explicit byte import and export procedures use independent buffers. JSON secret-key import takes exactly 64 hexadecimal digits. Raw struct accessors expose the underlying storage.
+
+Aggregation requires at least one element and raises an error if the sum is the point at infinity.

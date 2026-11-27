@@ -44,6 +44,13 @@
 
 (def ed25519-test
   (test-suite "test suite for clan/crypto/ed25519"
+    (test-case "explicit exports and imports have independent storage"
+      (def input (b (string-append sk1h pk1h)))
+      (def key (import-secret-key/bytes input))
+      (u8vector-fill! input 0)
+      (u8vector-fill! (export-secret-key/bytes key) 0)
+      (check (h (secret-key->seed key)) => sk1h)
+      (check (verify-signature (make-message-signature key #u8()) #u8() (b pk1h)) => #t))
     (test-case "parse and serialize"
       (check-parse/serialize ed25519-pubkey<-bytes bytes<-ed25519-pubkey pk1h)
       (check-parse/serialize ed25519-pubkey<-bytes bytes<-ed25519-pubkey pk2h)

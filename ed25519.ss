@@ -28,10 +28,15 @@
 ;; USE WITH CAUTION.
 ;; Do not leak such data to the outside world
 (def (import-secret-key/bytes b)
-  (unless (verify-ed25519-seckey b) (error "Invalid Ed25519 secret key"))
-  (ed25519-seckey b))
-(def (export-secret-key/bytes x) (ed25519-seckey-data x))
-(def (import-secret-key/json j) (import-secret-key/bytes (<-json Bytes64 j)))
+  (unless (bytes64? b) (error "Invalid Ed25519 secret key"))
+  (def copy (u8vector-copy b))
+  (unless (verify-ed25519-seckey copy) (error "Invalid Ed25519 secret key"))
+  (ed25519-seckey copy))
+(def (export-secret-key/bytes x) (u8vector-copy (ed25519-seckey-data x)))
+(def (import-secret-key/json j)
+  (unless (and (string? j) (= (string-length j) 128)) (error "Invalid ed25519 secret key"))
+  (import-secret-key/bytes (with-catch (lambda (_) (error "Invalid ed25519 secret key encoding"))
+                             (cut hex-decode j))))
 (def (export-secret-key/json x) (json<- Bytes64 (export-secret-key/bytes x)))
 
 ;; Define types for public key and signature

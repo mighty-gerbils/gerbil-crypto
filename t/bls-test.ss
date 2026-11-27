@@ -4,6 +4,13 @@
 (def bls-test
   (test-suite "BLS12-381"
     ;; ethereum/bls12-381-tests v0.1.2, sign_case_7055381f640f2c1d
+    (test-case "empty aggregates and independent exports"
+      (check-exception (aggregate-signatures '#()) true)
+      (check-exception (aggregate-public-keys '#()) true)
+      (def key (generate-secret-key))
+      (def saved (export-secret-key/json key))
+      (u8vector-fill! (export-secret-key/bytes key) 0)
+      (check (export-secret-key/json key) => saved))
     (test-case "Ethereum proof-of-possession ciphersuite signing vector"
       (def key (import-secret-key/bytes (hex-decode "328388aff0d4a5b7dc9205abd374e7e98f3cd9f3418edb4eafda5fb16473d216")))
       (def message (make-u8vector 32 0))

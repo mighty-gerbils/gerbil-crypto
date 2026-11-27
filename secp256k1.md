@@ -15,3 +15,5 @@
 ```
 
 Signing takes a 32-byte digest. The signature wire format consists of the 32-byte big-endian values `r` and `s`, followed by the recovery ID plus 27. The `PublicKey` type uses the 64 unprefixed coordinate bytes. The lower-level public-key serializer includes the SEC encoding prefix.
+
+The explicit byte import and export procedures use independent buffers. JSON secret-key import takes exactly 64 hexadecimal digits. Raw struct accessors expose the underlying storage.

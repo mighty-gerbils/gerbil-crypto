@@ -27,6 +27,36 @@
 
 (def secp256k1-test
   (test-suite "test suite for clan/crypto/secp256k1"
+    (test-case "key import owns its bytes and validates the scalar"
+      (def input (b sk2h))
+      (def key (import-secret-key/bytes input))
+      (u8vector-fill! input 0)
+      (u8vector-fill! (export-secret-key/bytes key) 0)
+      (check (export-secret-key/json key) => sk2h)
+      (check-exception (import-secret-key/bytes input) true)
+      (check-exception (import-secret-key/json (make-string 64 #\f)) true)
+      (check-exception (import-secret-key/json (make-string 64 #\z)) true)
+      (check-exception (import-secret-key/json (substring sk2h 1 64)) true))
+    (test-case "failed tweaks preserve the receiver"
+      (def secret (b sk2h))
+      (def pub (secp256k1-pubkey<-seckey secret))
+      (def zero (make-u8vector 32 0))
+      (check-exception (secp256k1-seckey-tweak-mul! secret zero) true)
+      (check-exception (secp256k1-pubkey-tweak-mul! pub zero) true)
+      (check (h secret) => sk2h)
+      (check (h (bytes<-secp256k1-pubkey pub)) => pk2h)
+      (def two (make-u8vector 32 0))
+      (u8vector-set! two 31 2)
+      (secp256k1-seckey-tweak-mul! secret two)
+      (secp256k1-pubkey-tweak-mul! pub two)
+      (check (bytes<-secp256k1-pubkey pub)
+             => (bytes<-secp256k1-pubkey (secp256k1-pubkey<-seckey secret))))
+    (test-case "recoverable signature interchange"
+      (def sig (make-secp256k1-recoverable-signature (b msgh) (b sk2h)))
+      (defvalues (compact recid) (bytes<-secp256k1-recoverable-signature sig))
+      (check (subu8vector sig 0 64) => compact)
+      (check (u8vector-ref sig 64) => recid)
+      (check (h (bytes<-secp256k1-pubkey (secp256k1-recover sig (b msgh)))) => pk2h))
     (test-case "parse and serialize"
       (check-parse/serialize secp256k1-pubkey<-bytes bytes<-secp256k1-pubkey pk1h)
       (check-parse/serialize secp256k1-pubkey<-bytes bytes<-secp256k1-pubkey pk2h)

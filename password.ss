@@ -21,6 +21,6 @@
 
 ;; USE WITH CAUTION.
 ;; Do not leak such data to the outside world. In the future, keep it even tighter locked.
-(def (import-password/string j) (password (validate String j)))
-(def (export-password/string j) (password-string j))
+(def (import-password/string j) (password (string-copy (validate String j))))
+(def (export-password/string j) (string-copy (password-string j)))
 

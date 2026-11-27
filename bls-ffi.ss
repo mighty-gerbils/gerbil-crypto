@@ -75,16 +75,8 @@ static blst_scalar* ffi_blst_scalar_alloc (void)
 static int ffi_blst_keygen(blst_scalar *sk, ___SCMOBJ ikm)
 {
   if (U8_LEN(ikm) < 32) return 0;
-  blst_scalar key;
-  blst_keygen(&key, U8_DATA(ikm), U8_LEN(ikm), NULL, 0);
-  memcpy(sk, &key, sizeof(blst_scalar));
+  blst_keygen(sk, U8_DATA(ikm), U8_LEN(ikm), NULL, 0);
   return 1;
-}
-
-static void ffi_blst_sk_to_pk(blst_p1* pk, ___SCMOBJ sk_bytes) {
-  blst_scalar sk;
-  blst_scalar_from_bendian(&sk, U8_DATA(sk_bytes));
-  blst_sk_to_pk_in_g1(pk, &sk);
 }
 
 static void ffi_blst_sign(blst_p2 *sig, const blst_scalar *sk, ___SCMOBJ msg)
@@ -149,9 +141,7 @@ static void ffi_blst_p1_aggregate(blst_p1 *out, const blst_p1 *in)
 }
 
 static void ffi_blst_scalar_serialize(___SCMOBJ out, const blst_scalar* s) {
-  byte tmp[32];
-  blst_bendian_from_scalar(tmp, s);
-  memcpy(U8_DATA(out), tmp, 32);
+  blst_bendian_from_scalar(U8_DATA(out), s);
 }
 
 static int ffi_blst_scalar_deserialize(blst_scalar* s, ___SCMOBJ in) {
@@ -175,7 +165,7 @@ END-C
 (def-C-lambda blst-scalar-alloc () blst-scalar* "ffi_blst_scalar_alloc")
 
 (def-C-lambda raw-blst-keygen (blst-scalar* scheme-object) int "ffi_blst_keygen")
-(def-C-lambda blst-sk-to-pk (blst-p1* scheme-object) void "ffi_blst_sk_to_pk")
+(def-C-lambda blst-sk-to-pk (blst-p1* blst-scalar*) void "blst_sk_to_pk_in_g1")
 (def-C-lambda blst-sign (blst-p2* blst-scalar* scheme-object) void "ffi_blst_sign")
 (def-C-lambda blst-verify (blst-p2* blst-p1* scheme-object) int "ffi_blst_verify")
 
@@ -184,7 +174,9 @@ END-C
 (def-C-lambda blst-p1-deserialize (blst-p1* scheme-object) int "ffi_blst_p1_deserialize")
 (def-C-lambda blst-p2-deserialize (blst-p2* scheme-object) int "ffi_blst_p2_deserialize")
 
+(def-C-lambda p1-infinity? (blst-p1*) bool "blst_p1_is_inf")
 (def-C-lambda blst-p1-aggregate (blst-p1* blst-p1*) void "ffi_blst_p1_aggregate")
+(def-C-lambda p2-infinity? (blst-p2*) bool "blst_p2_is_inf")
 (def-C-lambda blst-p2-aggregate (blst-p2* blst-p2*) void "ffi_blst_p2_aggregate")
 (def-C-lambda raw-scalar-serialize (scheme-object blst-scalar*) void "ffi_blst_scalar_serialize")
 (def-C-lambda scalar-decode (blst-scalar* scheme-object) int "ffi_blst_scalar_deserialize")
@@ -263,23 +255,30 @@ END-C
 
 ;; : PublicKey <- SecretKey
 (def (blst-pubkey<-seckey seckey)
-  (unless (verify-blst-seckey seckey) (error "Invalid BLS secret key"))
+  (def scalar (new-blst-scalar))
+  (blst-scalar-deserialize scalar seckey)
   (def pubkey (new-blst-p1))
-  (with-blst-mutex blst-sk-to-pk pubkey seckey)
+  (with-blst-mutex blst-sk-to-pk pubkey scalar)
   pubkey)
 
 ;; : Signature <- (Vector Signature)
 (def (blst-aggregate-signatures sig-vector)
+  (unless (and (vector? sig-vector) (positive? (vector-length sig-vector)))
+    (error "Expected a nonempty vector of signatures"))
   (def result (new-blst-p2))
   (for-each (lambda (sig) (with-blst-mutex blst-p2-aggregate result sig))
             (vector->list sig-vector))
+  (when (p2-infinity? result) (error "BLS aggregate is the point at infinity"))
   result)
 
 ;; : PublicKey <- (Vector PublicKey)
 (def (blst-aggregate-public-keys pk-vector)
+  (unless (and (vector? pk-vector) (positive? (vector-length pk-vector)))
+    (error "Expected a nonempty vector of public-keys"))
   (def result (new-blst-p1))
   (for-each (lambda (pk) (with-blst-mutex blst-p1-aggregate result pk))
             (vector->list pk-vector))
+  (when (p1-infinity? result) (error "BLS aggregate is the point at infinity"))
   result)
 
 (def (blst-keygen sk ikm)

@@ -23,4 +23,13 @@ Digests and secret scalars occupy 32 bytes. Public-key serialization defaults to
 (secp256k1-recover signature digest) => :foreign
 ```
 
-Use the compact bytes and recovery ID for interchange. The returned recoverable signature holds libsecp256k1's in-memory representation.
+The low-level 65-byte representation contains compact `r || s` followed by the recovery ID (0–3). Native operations parse those bytes through libsecp256k1. The high-level `Signature` wire format still adds 27 to the recovery ID. If you persisted raw native bytes from an earlier release, export them with that release’s compact serializer before upgrading.
+
+```scheme
+(secp256k1-seckey-tweak-add! key tweak)
+(secp256k1-seckey-tweak-mul! key tweak)
+(secp256k1-pubkey-tweak-add! key tweak)
+(secp256k1-pubkey-tweak-mul! key tweak)
+```
+
+Tweaks update the receiver only after libsecp256k1 accepts the result. A rejected tweak raises an error and preserves the original key.
