@@ -1,15 +1,15 @@
-(export #t)
+(export #t Bytes32 Bytes64)
 (import
-  :gerbil/gambit
-  :std/misc/bytes :std/misc/repr :std/text/hex
+  :std/vector/u8vector :clan/repr :std/encoding/hex
   :clan/base :clan/io
   :clan/poo/object :clan/poo/brace :clan/poo/mop :clan/poo/type :clan/poo/io :clan/poo/number
-  ./random ./bls-ffi)
+  (only-in :std/crypto/random random-bytes)
+  ./bls-ffi)
 
 (def (bytesN? x n) (and (u8vector? x) (= (u8vector-length x) n)))
-(def Bytes32 (BytesN 32))
+
 (def Bytes48 (BytesN 48))
-(def Bytes64 (BytesN 64))
+
 (def Bytes96 (BytesN 96))
 
 ;; Hide secret keys behind opaque data structure
@@ -69,7 +69,7 @@
 (.def (Signature @ [methods.bytes<-marshal Type.] .bytes<- .<-bytes)
    sexp: 'Signature
    .length-in-bytes: 96
-   .element?: (lambda (x) (and (bls-sig? x) (element? Bytes96 (bls-sig-data x))))
+   .element?: (lambda (x) (and (bls-sig? x) (foreign? (bls-sig-data x)) (equal? (foreign-tags (bls-sig-data x)) '(blst-p2*))))
    .marshal: marshal-signature
    .unmarshal: unmarshal-signature
    .sexp<-: (lambda (x) `(<-json Signature ,(.json<- x)))
@@ -91,7 +91,7 @@
   (with-blst-mutex blst-scalar-serialize bytes sk)
   bytes)
 
-;; Convert bytes to blst_scalar 
+;; Convert bytes to blst_scalar
 (def (blst-scalar<-bytes bytes)
   (def scalar (new-blst-scalar))
   (with-blst-mutex blst-scalar-deserialize scalar bytes)
@@ -107,16 +107,11 @@
 
 ;; Get public key from secret key
 (def (derive-public-key secret-key)
-  (def seckey-data (bls-seckey-data secret-key))
-  ;; Validate secret key is in valid range
-  (def scalar (new-blst-scalar))
-  (with-blst-mutex blst-scalar-deserialize scalar seckey-data)
-  ;; Derive public key
-  (blst-pubkey<-seckey seckey-data))
+  (blst-pubkey<-seckey (bls-seckey-data secret-key)))
 
 ;; Aggregate multiple signatures
 (def (aggregate-signatures sig-vector)
-  (bls-sig (blst-aggregate-signatures (vector-map bls-sig-data sig-vector))))
+  (bls-sig (blst-aggregate-signatures (list->vector (map bls-sig-data (vector->list sig-vector))))))
 
 ;; Aggregate multiple public keys
 (def (aggregate-public-keys pk-vector)
@@ -133,13 +128,13 @@
       (proc i (u8vector-ref vec i))
       (loop (+ i 1)))))
 
-;; Helper to aggregate messages for batch verification
+;; Legacy XOR helper for 32-byte messages. Signature verification uses the original messages.
 (def (aggregate-messages messages)
   (def result (make-u8vector 32 0))
   (for-each (lambda (msg)
-              (for-each-with-index 
+              (for-each-with-index
                (lambda (i b)
-                 (u8vector-set! result i 
+                 (u8vector-set! result i
                    (bitwise-xor (u8vector-ref result i) b)))
                msg))
             (vector->list messages))
@@ -147,13 +142,15 @@
 
 ;; Batch verify multiple signatures
 (def (batch-verify-signatures signatures messages public-keys)
-  (and (= (vector-length signatures) 
+  (and (= (vector-length signatures)
           (vector-length messages)
           (vector-length public-keys))
-       (let ((agg-sig (aggregate-signatures signatures))
-             (agg-pk (aggregate-public-keys public-keys))
-             (agg-msg (aggregate-messages messages)))
-         (verify-aggregate-signature agg-sig agg-msg agg-pk))))
+       (positive? (vector-length signatures))
+       (let loop ((i 0))
+         (or (= i (vector-length signatures))
+             (and (verify-signature (vector-ref signatures i) (vector-ref messages i)
+                                    (vector-ref public-keys i))
+                  (loop (1+ i)))))))
 
 (def (new-blst-scalar)
   (or (blst-scalar-alloc) (error "failed malloc of blst_scalar")))

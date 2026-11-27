@@ -1,7 +1,6 @@
 (export #t)
 (import
-  :gerbil/gambit
-  :std/misc/bytes :std/misc/repr :std/text/hex
+  :std/vector/u8vector :clan/repr :std/encoding/hex
   :std/assert
   :clan/base :clan/io
   :clan/poo/object :clan/poo/brace :clan/poo/mop :clan/poo/type :clan/poo/io :clan/poo/number
@@ -28,7 +27,9 @@
 
 ;; USE WITH CAUTION.
 ;; Do not leak such data to the outside world
-(def (import-secret-key/bytes b) (ed25519-seckey (validate Bytes64 b)))
+(def (import-secret-key/bytes b)
+  (unless (verify-ed25519-seckey b) (error "Invalid Ed25519 secret key"))
+  (ed25519-seckey b))
 (def (export-secret-key/bytes x) (ed25519-seckey-data x))
 (def (import-secret-key/json j) (import-secret-key/bytes (<-json Bytes64 j)))
 (def (export-secret-key/json x) (json<- Bytes64 (export-secret-key/bytes x)))
@@ -83,7 +84,7 @@
    (make-ed25519-signature message (ed25519-seckey-data secret-key))))
 
 (def (verify-signature signature message public-key)
-  (verify-ed25519-signature 
+  (verify-ed25519-signature
    (ed25519-sig-data signature)
    message
    public-key))

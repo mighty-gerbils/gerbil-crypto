@@ -1,6 +1,6 @@
 (export #t)
 (import
-  :std/misc/repr
+  :clan/repr
   :clan/base
   :clan/poo/mop :clan/poo/type :clan/poo/brace)
 

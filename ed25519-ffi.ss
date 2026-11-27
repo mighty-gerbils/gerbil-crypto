@@ -18,29 +18,14 @@
   ed25519-sk-to-curve25519)
 
 (import
-  :gerbil/gambit
-  :std/assert :std/foreign
-  :std/misc/bytes
-  :std/sugar
-  :std/text/hex
+  :std/ffi
+  :std/assert
+  :std/vector/u8vector
+
+  :std/encoding/hex
   :clan/base)
 
-(begin-ffi
-  (ed25519-context*
-   crypto_sign_ed25519_BYTES
-   crypto_sign_ed25519_PUBLICKEYBYTES
-   crypto_sign_ed25519_SECRETKEYBYTES
-   crypto_sign_ed25519_SEEDBYTES
-   crypto_sign_ed25519_keypair
-   crypto_sign_ed25519_seed_keypair
-   crypto_sign_ed25519_sk_to_pk
-   crypto_sign_ed25519_sk_to_seed
-   crypto_sign_ed25519_pk_to_curve25519
-   crypto_sign_ed25519_sk_to_curve25519
-   crypto_sign_ed25519_detached
-   crypto_sign_ed25519_verify_detached)
-
-(c-declare #<<END-C
+(C-declare #<<END-C
 #include <sodium.h>
 
 #ifndef ___HAVE_FFI_U8VECTOR
@@ -93,44 +78,47 @@ static int ffi_crypto_sign_ed25519_verify_detached(___SCMOBJ sig, ___SCMOBJ msg,
 END-C
 )
 
-(define-const crypto_sign_ed25519_BYTES)
-(define-const crypto_sign_ed25519_PUBLICKEYBYTES)
-(define-const crypto_sign_ed25519_SECRETKEYBYTES)
-(define-const crypto_sign_ed25519_SEEDBYTES)
+(def-C-lambda sodium-init () int "sodium_init")
+(when (negative? (sodium-init)) (error "Cannot initialize libsodium"))
 
-(define-c-lambda crypto_sign_ed25519_keypair
+(def-C-const crypto_sign_ed25519_BYTES)
+(def-C-const crypto_sign_ed25519_PUBLICKEYBYTES)
+(def-C-const crypto_sign_ed25519_SECRETKEYBYTES)
+(def-C-const crypto_sign_ed25519_SEEDBYTES)
+
+(def-C-lambda crypto_sign_ed25519_keypair
   (scheme-object scheme-object) int
   "ffi_crypto_sign_ed25519_keypair")
 
-(define-c-lambda crypto_sign_ed25519_seed_keypair
+(def-C-lambda crypto_sign_ed25519_seed_keypair
   (scheme-object scheme-object scheme-object) int
   "ffi_crypto_sign_ed25519_seed_keypair")
 
-(define-c-lambda crypto_sign_ed25519_sk_to_pk
+(def-C-lambda crypto_sign_ed25519_sk_to_pk
   (scheme-object scheme-object) int
   "ffi_crypto_sign_ed25519_sk_to_pk")
 
-(define-c-lambda crypto_sign_ed25519_sk_to_seed
+(def-C-lambda crypto_sign_ed25519_sk_to_seed
   (scheme-object scheme-object) int
   "ffi_crypto_sign_ed25519_sk_to_seed")
 
-(define-c-lambda crypto_sign_ed25519_pk_to_curve25519
+(def-C-lambda crypto_sign_ed25519_pk_to_curve25519
   (scheme-object scheme-object) int
   "ffi_crypto_sign_ed25519_pk_to_curve25519")
 
-(define-c-lambda crypto_sign_ed25519_sk_to_curve25519
+(def-C-lambda crypto_sign_ed25519_sk_to_curve25519
   (scheme-object scheme-object) int
   "ffi_crypto_sign_ed25519_sk_to_curve25519")
 
-(define-c-lambda crypto_sign_ed25519_detached
+(def-C-lambda crypto_sign_ed25519_detached
   (scheme-object scheme-object scheme-object) int
   "ffi_crypto_sign_ed25519_detached")
 
-(define-c-lambda crypto_sign_ed25519_verify_detached
+(def-C-lambda crypto_sign_ed25519_verify_detached
   (scheme-object scheme-object scheme-object) int
   "ffi_crypto_sign_ed25519_verify_detached")
 
-);ffi
+
 
 (def (bytesN? x n) (and (u8vector? x) (= (u8vector-length x) n)))
 (def (bytes32? x) (bytesN? x 32))
@@ -160,20 +148,22 @@ END-C
 
 ;; : Bool <- Sig Bytes Pubkey
 (def (verify-ed25519-signature sig msg pubkey)
-  (assert! (and (bytes64? sig) (bytes32? pubkey)))
+  (assert! (and (bytes64? sig) (u8vector? msg) (bytes32? pubkey)))
   (zero? (crypto_sign_ed25519_verify_detached sig msg pubkey)))
 
 ;; : Sig <- Bytes Seckey
 (def (make-ed25519-signature msg seckey)
-  (assert! (bytes64? seckey))
+  (unless (verify-ed25519-seckey seckey) (error "Invalid Ed25519 secret key"))
+  (assert! (u8vector? msg))
   (def sig (make-u8vector crypto_sign_ed25519_BYTES))
   (crypto_sign_ed25519_detached sig msg seckey)
   sig)
 
 ;; : Bool <- Seckey
 (def (verify-ed25519-seckey seckey)
-  (assert! (bytes64? seckey))
-  #t) ;; Ed25519 accepts any 64-byte secret key
+  (and (bytes64? seckey)
+       (let-values (((pk _) (ed25519-seed-keypair (ed25519-sk-to-seed seckey))))
+         (equal? pk (ed25519-sk-to-pk seckey)))))
 
 ;; : Pubkey <- Seckey
 (def (ed25519-pubkey<-seckey seckey)
@@ -220,7 +210,8 @@ END-C
 (def (ed25519-pk-to-curve25519 pk)
   (assert! (bytes32? pk))
   (def curve-pk (make-u8vector 32))
-  (crypto_sign_ed25519_pk_to_curve25519 curve-pk pk)
+  (unless (zero? (crypto_sign_ed25519_pk_to_curve25519 curve-pk pk))
+    (error "Invalid Ed25519 point"))
   curve-pk)
 
 ;; Convert Ed25519 secret key to Curve25519

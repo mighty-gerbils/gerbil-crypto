@@ -3,9 +3,11 @@
 Gerbil-crypto is collection of cryptographic primitives that complement
 those included in Gerbil itself (as interfaced from OpenSSL).
 
-Current primitives are sufficient to interface with Ethereum: keccak256 and secp256k1.
+This branch targets Gerbil v0.19. Module references live beside their sources.
 
-More primitives may be added in the future.
+- [Keccak and SHA-3](keccak.md), [BLAKE2b](blake2.md), and [random integers](random.md)
+- [secp256k1](secp256k1.md), [Ed25519](ed25519.md), and [BLS12-381](bls.md)
+- [Password values](password.md)
 
 ## Copyright and License
 
@@ -38,7 +40,7 @@ If you need to install the `blst` library from git, you might proceed as follows
 git clone https://github.com/supranational/blst.git
 
 # Build the library
-cd blst && ./build.sh
+cd blst && ./build.sh -fPIC
 
 # Copy the library and headers
 sudo cp libblst.a /usr/local/lib/ && sudo cp bindings/blst.h bindings/blst_aux.h /usr/local/include/

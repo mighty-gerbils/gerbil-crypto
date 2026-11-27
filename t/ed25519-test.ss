@@ -1,7 +1,7 @@
 (export #t)
 
-(import :gerbil/gambit
-        :std/misc/number :std/sugar :std/test :std/text/hex
+(import
+        :std/number/misc :std/test :std/encoding/hex
         :clan/base
         ../ed25519
         ../ed25519-ffi)
@@ -111,12 +111,19 @@
         (b pk1h))
        #f))
 
+    (test-case "inconsistent seed and public key"
+      (defvalues (_ sk) (ed25519-seed-keypair (b sk1h)))
+      (u8vector-set! sk 32 (bitwise-xor 1 (u8vector-ref sk 32)))
+      (check (verify-ed25519-seckey sk) => #f)
+      (check-exception (import-secret-key/bytes sk) true)
+      (check-exception (make-ed25519-signature #u8() sk) true))
     (test-case "key conversion"
       (defvalues (_ignored sk1-bytes) (ed25519-seed-keypair (hex-decode (substring sk1h 0 64))))
       (def sk1 (import-secret-key/bytes sk1-bytes))
       (check-equal? (h (ed25519-sk-to-seed (ed25519-seckey-data sk1)))
                    (substring sk1h 0 64))
 
+      (check-exception (ed25519-pk-to-curve25519 (make-u8vector 32 0)) true)
       (def curve-pk (ed25519-pk-to-curve25519 (b pk1h)))
       (check-equal? (u8vector-length curve-pk) 32)
 

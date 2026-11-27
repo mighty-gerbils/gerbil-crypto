@@ -1,7 +1,6 @@
 (export #t)
 (import
-  :gerbil/gambit
-  :std/misc/bytes :std/misc/repr :std/text/hex
+  :std/vector/u8vector :clan/repr :std/encoding/hex
   :clan/base :clan/io
   :clan/poo/object :clan/poo/brace :clan/poo/mop :clan/poo/type :clan/poo/io :clan/poo/number
   ./random ./secp256k1-ffi)
@@ -32,7 +31,9 @@
 (def secp256k1-order #xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141)
 
 (def (generate-secret-key-data)
-  (bytes<- UInt256 (modulo (randomUInt256) secp256k1-order)))
+  (let loop ()
+    (def n (randomUInt256))
+    (if (< 0 n secp256k1-order) (bytes<- UInt256 n) (loop))))
 
 ;; Right now, we use the foreign object as the "canonical" in-memory representation.
 ;; Should we instead use canonical bytes that parsed into a foreign object on a need basis?
@@ -92,8 +93,8 @@
   (u8vector-set! bytes 64 v)
   (<-bytes Signature bytes))
 
-#; ;;TODO: figure out why this message will work at the REPL but not here even with (import :std/misc/repr) (import :clan/poo/brace) and/or (import (prefix-in (only-in <MOP> @method) @))
-(defmethod (@@method :pr secp256k1-sig)
+#; ;;TODO: figure out why this message will work at the REPL but not here even with (import :clan/repr) (import :clan/poo/brace) and/or (import (prefix-in (only-in <MOP> @method) @))
+(defmethod (@method :pr secp256k1-sig)
   (λ (self (port (current-output-port)) (options (current-representation-options)))
     (write (sexp<- Signature self) port)))
 

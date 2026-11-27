@@ -1,4 +1,4 @@
 ;; Extra cryptographic primitives for Gerbil
 (package: clan/crypto
- depend: ("git.cons.io/mighty-gerbils/gerbil-utils"
-          "git.cons.io/mighty-gerbils/gerbil-poo"))
+ depend: ("git.cons.io/mighty-gerbils/gerbil-utils@gerbil-v0.19"
+          "git.cons.io/mighty-gerbils/gerbil-poo@gerbil-v0.19"))

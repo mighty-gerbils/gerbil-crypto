@@ -1,7 +1,7 @@
 (export #t)
 
-(import :gerbil/gambit
-        :std/misc/number :std/sugar :std/test :std/text/hex
+(import
+        :std/number/misc :std/test :std/encoding/hex
         :clan/base
         ../secp256k1 ../secp256k1-ffi)
 
@@ -36,6 +36,15 @@
                              (compose bytes<-secp256k1-signature/der secp256k1-signature<-bytes/compact)
                              sig1h)
       (check-equal? (u8vector-length (bytes<-secp256k1-pubkey (secp256k1-pubkey<-bytes (b pk2h)) #t)) 33))
+    (test-case "72-byte DER signature and public-key combination"
+      (def compact (make-u8vector 64 #x80))
+      (def sig (secp256k1-signature<-bytes/compact compact))
+      (def der (bytes<-secp256k1-signature/der sig))
+      (check (u8vector-length der) => 72)
+      (check (bytes<-secp256k1-signature/compact (secp256k1-signature<-bytes/der der)) => compact)
+      (def pk (secp256k1-pubkey<-bytes (b pk1h)))
+      (check (bytes<-secp256k1-pubkey (secp256k1-pubkey-combine (vector pk))) => (b pk1h))
+      (check-exception (secp256k1-pubkey-combine (vector #f)) true))
     (test-case "valid signature"
       (check-equal? (verify-secp256k1-signature
                      (secp256k1-signature<-bytes/der (b sig1h))

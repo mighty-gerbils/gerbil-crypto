@@ -33,50 +33,16 @@
   secp256k1-recover)
 
 (import
-  :gerbil/gambit
-  :std/assert :std/foreign
-  :std/misc/bytes
-  :std/sugar
-  :std/text/hex
+  :std/ffi
+  :std/assert
+  :std/vector/u8vector
+
+  :std/encoding/hex
   :clan/base)
 
-(begin-ffi
-    (secp256k1-context* secp256k1-pubkey* secp256k1-ecdsa-signature*
-     SECP256K1_CONTEXT_NONE SECP256K1_CONTEXT_VERIFY SECP256K1_CONTEXT_SIGN
-     secp256k1-context-create
-     secp256k1-context-randomize
-     secp256k1-context-clone
-     secp256k1-ec-pubkey-alloc
-     secp256k1-ec-pubkey-create
-     secp256k1-ec-pubkey-parse
-     secp256k1-ec-pubkey-serialize
-     secp256k1-ecdsa-signature-alloc
-     secp256k1-ecdsa-signature-parse-der
-     secp256k1-ecdsa-signature-parse-compact
-     secp256k1-ecdsa-signature-serialize-der
-     secp256k1-ecdsa-signature-serialize-compact
-     secp256k1-ecdsa-signature-normalize
-     secp256k1-ecdsa-verify
-     secp256k1-ecdsa-sign
-     secp256k1-ec-seckey-verify
-     secp256k1-ec-pubkey-create
-     secp256k1-ec-seckey-negate
-     secp256k1-ec-pubkey-negate
-     secp256k1-ec-seckey-tweak-add
-     secp256k1-ec-pubkey-tweak-add
-     secp256k1-ec-seckey-tweak-mul
-     secp256k1-ec-pubkey-tweak-mul
-     secp256k1-ec-pubkey-combine
-     secp256k1-ecdsa-recoverable-signature-alloc
-     secp256k1-ecdsa-recoverable-signature-create
-     secp256k1-ecdsa-recoverable-signature-parse-compact
-     secp256k1-ecdsa-recoverable-signature-serialize-compact
-     secp256k1-ecdsa-sign-recoverable
-     secp256k1-ecdsa-recoverable-signature-convert
-     secp256k1-ecdsa-recover)
-
-(c-declare #<<END-C
+(C-declare #<<END-C
 #include <string.h>
+#include <stdlib.h>
 
 #include <secp256k1.h>
 #include <secp256k1_recovery.h>
@@ -91,6 +57,12 @@ static ___SCMOBJ ffi_release_secp256k1_context (void *ptr)
 {
   secp256k1_context_destroy ((secp256k1_context*)ptr);
   return ___FIX (___NO_ERR);
+}
+
+static ___SCMOBJ ffi_release_secp256k1_value(void *ptr)
+{
+  free(ptr);
+  return ___FIX(___NO_ERR);
 }
 
 static secp256k1_pubkey* ffi_secp256k1_ec_pubkey_alloc (void)
@@ -242,115 +214,115 @@ static int ffi_secp256k1_ecdsa_recover
 END-C
 )
 
-(c-define-type secp256k1-context "secp256k1_context")
-(c-define-type secp256k1-context*
+(def-C-type secp256k1-context "secp256k1_context")
+(def-C-type secp256k1-context*
                (pointer secp256k1-context (secp256k1-context*) "ffi_release_secp256k1_context"))
-(c-define-type secp256k1-pubkey "secp256k1_pubkey")
-(c-define-type secp256k1-pubkey* (pointer secp256k1-pubkey (secp256k1-pubkey*)))
-(c-define-type secp256k1-ecdsa-signature "secp256k1_ecdsa_signature")
-(c-define-type secp256k1-ecdsa-signature* (pointer secp256k1-ecdsa-signature (secp256k1-ecdsa-signature*)))
-;(c-define-type secp256k1-seckey "unsigned char[32]")
-;(c-define-type secp256k1-tweak "unsigned char[32]")
-(c-define-type secp256k1-ecdsa-recoverable-signature "secp256k1_ecdsa_recoverable_signature")
+(def-C-type secp256k1-pubkey "secp256k1_pubkey")
+(def-C-type secp256k1-pubkey* (pointer secp256k1-pubkey (secp256k1-pubkey*) "ffi_release_secp256k1_value"))
+(def-C-type secp256k1-ecdsa-signature "secp256k1_ecdsa_signature")
+(def-C-type secp256k1-ecdsa-signature* (pointer secp256k1-ecdsa-signature (secp256k1-ecdsa-signature*) "ffi_release_secp256k1_value"))
+;(def-C-type secp256k1-seckey "unsigned char[32]")
+;(def-C-type secp256k1-tweak "unsigned char[32]")
+(def-C-type secp256k1-ecdsa-recoverable-signature "secp256k1_ecdsa_recoverable_signature")
 
 ;; flags to pass to secp256k1_context_create
-(define-const SECP256K1_CONTEXT_NONE)
-(define-const SECP256K1_CONTEXT_VERIFY)
-(define-const SECP256K1_CONTEXT_SIGN)
+(def-C-const SECP256K1_CONTEXT_NONE)
+(def-C-const SECP256K1_CONTEXT_VERIFY)
+(def-C-const SECP256K1_CONTEXT_SIGN)
 ;; flags for 33-byte vs 65-byte pubkeys / signatures
-;(define-const SECP256K1_EC_COMPRESSED)
-;(define-const SECP256K1_EC_UNCOMPRESSED)
+;(def-C-const SECP256K1_EC_COMPRESSED)
+;(def-C-const SECP256K1_EC_UNCOMPRESSED)
 
-(define-c-lambda secp256k1-context-create
+(def-C-lambda secp256k1-context-create
   (int) secp256k1-context*
   "secp256k1_context_create")
-(define-c-lambda secp256k1-context-randomize
+(def-C-lambda secp256k1-context-randomize
   (secp256k1-context* scheme-object) int ;; -> bool
   "ffi_secp256k1_context_randomize")
-(define-c-lambda secp256k1-context-clone
+(def-C-lambda secp256k1-context-clone
   (secp256k1-context*) secp256k1-context*
   "secp256k1_context_clone") ;; TODO: error when NULL ?
 
-(define-c-lambda secp256k1-ec-pubkey-alloc
+(def-C-lambda secp256k1-ec-pubkey-alloc
   () secp256k1-pubkey*
   "ffi_secp256k1_ec_pubkey_alloc")
-(define-c-lambda secp256k1-ec-pubkey-parse
+(def-C-lambda secp256k1-ec-pubkey-parse
   (secp256k1-context* secp256k1-pubkey* scheme-object) int ;; u8vector -> bool
   "ffi_secp256k1_ec_pubkey_parse")
-(define-c-lambda secp256k1-ec-pubkey-serialize
+(def-C-lambda secp256k1-ec-pubkey-serialize
   (secp256k1-context* scheme-object secp256k1-pubkey*) int ;; ... u8vector ... -> bool ;; flags implicit
   "ffi_secp256k1_ec_pubkey_serialize")
-(define-c-lambda secp256k1-ecdsa-signature-parse-der
+(def-C-lambda secp256k1-ecdsa-signature-parse-der
   (secp256k1-context* secp256k1-ecdsa-signature* scheme-object) int
   "ffi_secp256k1_ecdsa_signature_parse_der")
-(define-c-lambda secp256k1-ecdsa-signature-parse-compact
+(def-C-lambda secp256k1-ecdsa-signature-parse-compact
   (secp256k1-context* secp256k1-ecdsa-signature* scheme-object) int
   "ffi_secp256k1_ecdsa_signature_parse_compact")
-(define-c-lambda secp256k1-ecdsa-signature-serialize-der
+(def-C-lambda secp256k1-ecdsa-signature-serialize-der
   (secp256k1-context* scheme-object secp256k1-ecdsa-signature*) int
   "ffi_secp256k1_ecdsa_signature_serialize_der")
-(define-c-lambda secp256k1-ecdsa-signature-serialize-compact
+(def-C-lambda secp256k1-ecdsa-signature-serialize-compact
   (secp256k1-context* scheme-object secp256k1-ecdsa-signature*) int
   "ffi_secp256k1_ecdsa_signature_serialize_compact")
 
-(define-c-lambda secp256k1-ecdsa-signature-alloc
+(def-C-lambda secp256k1-ecdsa-signature-alloc
   () secp256k1-ecdsa-signature*
   "ffi_secp256k1_ecdsa_signature_alloc")
-(define-c-lambda secp256k1-ecdsa-verify
+(def-C-lambda secp256k1-ecdsa-verify
   (secp256k1-context* secp256k1-ecdsa-signature* scheme-object secp256k1-pubkey*) int
   "ffi_secp256k1_ecdsa_verify")
-(define-c-lambda secp256k1-ecdsa-signature-normalize
+(def-C-lambda secp256k1-ecdsa-signature-normalize
   (secp256k1-context* secp256k1-ecdsa-signature* secp256k1-ecdsa-signature*) int
   "secp256k1_ecdsa_signature_normalize")
-(define-c-lambda secp256k1-ecdsa-sign
+(def-C-lambda secp256k1-ecdsa-sign
   (secp256k1-context* secp256k1-ecdsa-signature* scheme-object scheme-object) int
   "ffi_secp256k1_ecdsa_sign")
 
-(define-c-lambda secp256k1-ec-seckey-verify
+(def-C-lambda secp256k1-ec-seckey-verify
   (secp256k1-context* scheme-object) int ;; -> bool
   "ffi_secp256k1_ec_seckey_verify")
-(define-c-lambda secp256k1-ec-pubkey-create
+(def-C-lambda secp256k1-ec-pubkey-create
   (secp256k1-context* secp256k1-pubkey* scheme-object) int ;; -> bool
   "ffi_secp256k1_ec_pubkey_create")
-(define-c-lambda secp256k1-ec-seckey-negate
+(def-C-lambda secp256k1-ec-seckey-negate
   (secp256k1-context* scheme-object) int
   "ffi_secp256k1_ec_seckey_negate")
-(define-c-lambda secp256k1-ec-pubkey-negate
+(def-C-lambda secp256k1-ec-pubkey-negate
   (secp256k1-context* secp256k1-pubkey*) int
   "secp256k1_ec_pubkey_negate")
-(define-c-lambda secp256k1-ec-seckey-tweak-add
+(def-C-lambda secp256k1-ec-seckey-tweak-add
   (secp256k1-context* scheme-object scheme-object) int ;; -> bool
   "ffi_secp256k1_ec_seckey_tweak_add")
-(define-c-lambda secp256k1-ec-pubkey-tweak-add
+(def-C-lambda secp256k1-ec-pubkey-tweak-add
   (secp256k1-context* secp256k1-pubkey* scheme-object) int ;; -> bool
   "ffi_secp256k1_ec_pubkey_tweak_add")
-(define-c-lambda secp256k1-ec-seckey-tweak-mul
+(def-C-lambda secp256k1-ec-seckey-tweak-mul
   (secp256k1-context* scheme-object scheme-object) int ;; -> bool
   "ffi_secp256k1_ec_seckey_tweak_mul")
-(define-c-lambda secp256k1-ec-pubkey-tweak-mul
+(def-C-lambda secp256k1-ec-pubkey-tweak-mul
   (secp256k1-context* secp256k1-pubkey* scheme-object) int ;; -> bool
   "ffi_secp256k1_ec_pubkey_tweak_mul")
-(define-c-lambda secp256k1-ec-pubkey-combine
+(def-C-lambda secp256k1-ec-pubkey-combine
   (secp256k1-context* secp256k1-pubkey* scheme-object) int ;; -> bool
   "ffi_secp256k1_ec_pubkey_combine")
 
-(define-c-lambda secp256k1-ecdsa-recoverable-signature-parse-compact
+(def-C-lambda secp256k1-ecdsa-recoverable-signature-parse-compact
   (secp256k1-context* scheme-object scheme-object int) int
   "ffi_secp256k1_ecdsa_recoverable_signature_parse_compact")
-(define-c-lambda secp256k1-ecdsa-recoverable-signature-convert
+(def-C-lambda secp256k1-ecdsa-recoverable-signature-convert
   (secp256k1-context* secp256k1-ecdsa-signature* scheme-object) int
   "ffi_secp256k1_ecdsa_recoverable_signature_convert")
-(define-c-lambda secp256k1-ecdsa-recoverable-signature-serialize-compact
+(def-C-lambda secp256k1-ecdsa-recoverable-signature-serialize-compact
   (secp256k1-context* scheme-object scheme-object) int
   "ffi_secp256k1_ecdsa_recoverable_signature_serialize_compact")
-(define-c-lambda secp256k1-ecdsa-sign-recoverable
+(def-C-lambda secp256k1-ecdsa-sign-recoverable
   (secp256k1-context* scheme-object scheme-object scheme-object) int
   "ffi_secp256k1_ecdsa_sign_recoverable")
-(define-c-lambda secp256k1-ecdsa-recover
+(def-C-lambda secp256k1-ecdsa-recover
   (secp256k1-context* secp256k1-pubkey* scheme-object scheme-object) int
   "ffi_secp256k1_ecdsa_recover")
 
-);ffi
+
 
 ;; Create context just once, because it's an expensive operation.
 ;; This assumes single instantiation of this module in a single-threaded environment.
@@ -401,15 +373,16 @@ END-C
 
 ;; : Sig <- Bytes
 (def (secp256k1-signature<-bytes/der bytes)
+  (assert! (u8vector? bytes))
   (def sig (new-secp256k1-signature))
   (with-secp256k1-ctx/check secp256k1-ecdsa-signature-parse-der sig bytes)
   sig)
 
 ;; : Bytes <- Sig
 (def (bytes<-secp256k1-signature/der sig)
-  (def bytes (make-u8vector 71))
+  (def bytes (make-u8vector 72))
   (def len (with-secp256k1-ctx/check secp256k1-ecdsa-signature-serialize-der bytes sig))
-  (if (= len 71) bytes (subu8vector bytes 0 len)))
+  (if (= len 72) bytes (subu8vector bytes 0 len)))
 
 ;; : Bytes64 <- Sig
 (def (bytes<-secp256k1-signature/compact sig)
@@ -484,6 +457,9 @@ END-C
 
 ;; Pubkey <- (Vector Pubkey)
 (def (secp256k1-pubkey-combine pubkey-vector)
+  (assert! (and (vector? pubkey-vector) (<= 1 (vector-length pubkey-vector) 1024)
+                (andmap (lambda (key) (and (foreign? key) (equal? (foreign-tags key) '(secp256k1-pubkey*))))
+                        (vector->list pubkey-vector))))
   (def pubkey (new-secp256k1-pubkey))
   (with-secp256k1-ctx/check secp256k1-ec-pubkey-combine pubkey pubkey-vector)
   pubkey)

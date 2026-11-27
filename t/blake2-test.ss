@@ -1,8 +1,8 @@
 (export #t)
 
-(import :gerbil/gambit
+(import
         :std/test
-        :std/text/hex
+        :std/encoding/hex
         ../blake2)
 
 ;; blake2-test : TestSuite

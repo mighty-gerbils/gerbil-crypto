@@ -16,11 +16,14 @@
 ;; On the upside, keccak-tiny is short and simple and easier to assess and to interface to.
 ;; In the future, we may or may not replace it with another implementation.
 
-(export #t)
+(export keccak256<-bytes keccak256<-string sha3-256<-bytes sha3-256<-string
+        ffi-shake-128 ffi-shake-256
+        ffi-sha3-224 ffi-sha3-256 ffi-sha3-384 ffi-sha3-512
+        ffi-keccak-224 ffi-keccak-256 ffi-keccak-384 ffi-keccak-512)
 
 (import
-  :gerbil/gambit
-  :std/foreign :std/misc/bytes :std/text/hex :std/sugar
+  :std/ffi
+  :std/vector/u8vector :std/encoding/hex
   :clan/base)
 
 ;; Return an u8vector of length 32 that represents the digest of the input bytes
@@ -60,11 +63,7 @@
 ;; TODO: once our API is stable enough, also support other digests in this family,
 ;; using some macro to generate all the support.
 
-(begin-ffi (ffi-shake128 ffi-shake256
-            ffi-sha3-224 ffi-sha3-256 ffi-sha3-384 ffi-sha3-512
-            ffi-keccak-224 ffi-keccak-256 ffi-keccak-384 ffi-keccak-x512)
-
-(c-declare #<<END-C
+(C-declare #<<END-C
 #include "keccak-tiny-unrolled.c"
 
 #ifndef ___HAVE_FFI_U8VECTOR
@@ -74,7 +73,7 @@
 #endif
 
 #define ffifun(fun) \
-  static int ffi_ ## fun (___SCMOBJ out_bytes, int out_start, int out_end, ___SCMOBJ in_bytes, int in_start, int in_end) { \
+  static int ffi_ ## fun (___SCMOBJ out_bytes, size_t out_start, size_t out_end, ___SCMOBJ in_bytes, size_t in_start, size_t in_end) { \
     return fun (U8_DATA (out_bytes) + out_start, out_end - out_start, \
                 U8_DATA (in_bytes) + in_start, in_end - in_start); \
   }
@@ -92,18 +91,26 @@ ffifun(keccak_512)
 END-C
 )
 
-(define-macro (def-ffi name num)
-  (let ((sym (string->symbol (string-append "ffi-" (symbol->string name) "-" (number->string num))))
-        (cname (string-append "ffi_" (symbol->string name) (if (eq? name 'shake) "" "_") (number->string num))))
-    `(define-c-lambda ,sym (scheme-object int int scheme-object int int) void ,cname)))
-(def-ffi shake 128)
-(def-ffi shake 256)
-(def-ffi sha3 224)
-(def-ffi sha3 256)
-(def-ffi sha3 384)
-(def-ffi sha3 512)
-(def-ffi keccak 224)
-(def-ffi keccak 256)
-(def-ffi keccak 384)
-(def-ffi keccak 512)
-);foreign
+(defrule (define-hash-ffi name raw-hash c-name)
+  (begin
+    (def-C-lambda raw-hash (scheme-object size_t size_t scheme-object size_t size_t) int c-name)
+    (def (name out start end in from to)
+      (unless (and (u8vector? out) (fixnum? start) (fixnum? end)
+                   (<= 0 start end (u8vector-length out))
+                   (u8vector? in) (fixnum? from) (fixnum? to)
+                   (<= 0 from to (u8vector-length in)))
+        (error "Invalid hash byte range"))
+      (unless (zero? (raw-hash out start end in from to))
+        (error "Invalid hash output length"))
+      (void))))
+
+(define-hash-ffi ffi-shake-128 raw-shake-128 "ffi_shake128")
+(define-hash-ffi ffi-shake-256 raw-shake-256 "ffi_shake256")
+(define-hash-ffi ffi-sha3-224 raw-sha3-224 "ffi_sha3_224")
+(define-hash-ffi ffi-sha3-256 raw-sha3-256 "ffi_sha3_256")
+(define-hash-ffi ffi-sha3-384 raw-sha3-384 "ffi_sha3_384")
+(define-hash-ffi ffi-sha3-512 raw-sha3-512 "ffi_sha3_512")
+(define-hash-ffi ffi-keccak-224 raw-keccak-224 "ffi_keccak_224")
+(define-hash-ffi ffi-keccak-256 raw-keccak-256 "ffi_keccak_256")
+(define-hash-ffi ffi-keccak-384 raw-keccak-384 "ffi_keccak_384")
+(define-hash-ffi ffi-keccak-512 raw-keccak-512 "ffi_keccak_512")

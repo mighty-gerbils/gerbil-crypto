@@ -1,13 +1,17 @@
 (export #t)
 
-(import :gerbil/gambit
+(import
         :std/test
-        :std/text/hex
+        :std/encoding/hex
         ../keccak)
 
 ;; keccak-test : TestSuite
 (def keccak-test
   (test-suite "test suite for clan/crypto/keccak"
+    (test-case "distinct SHA3 padding, slices and output bounds"
+      (check (hex-encode (sha3-256<-bytes #u8(0 97 98 99 0) 1 4))
+             => "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532")
+      (check-exception (ffi-sha3-256 (make-u8vector 32) 0 33 #u8() 0 0) true))
     (test-case "digest test vectors for keccak256"
       (for-each (match <> ([h s] (check-equal? (hex-encode (keccak256<-string s)) h)))
                 [;; Vectors from https://github.com/ethereum/eth-hash/blob/master/tests/backends/test_results.py

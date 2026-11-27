@@ -1,6 +1,6 @@
 #!/usr/bin/env gxi
 ;; To run tests, use: ./unit-tests.ss
 
-(import :clan/testing)
+(import (only-in :gerbil/expander import-module) :clan/testing)
 (init-test-environment!)
-(import :clan/crypto/version)
+(when (file-exists? "version.ss") (import-module ':clan/crypto/version #t #t))
